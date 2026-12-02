@@ -19,6 +19,10 @@ public class Extensions {
         return Arrays.stream(toStream);
     }
 
+    public static Stream<String> stream(String toStream) {
+        return Arrays.stream(toStream.split(""));
+    }
+
     public static <T> void forEach(T[] toStream, Consumer<? super T> action) {
         stream(toStream).forEach(action);
     }

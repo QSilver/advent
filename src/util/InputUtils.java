@@ -53,6 +53,10 @@ public class InputUtils {
                 .orElseGet(Lists::newArrayList);
     }
 
+    public static String getFirstLine(String file) {
+        return fileStream(file).findFirst().orElseThrow();
+    }
+
     public static Stream<String> getFirstLineSplit(String file, String delimiter) {
         return fileStream(file).findFirst().orElseThrow().split(delimiter).stream();
     }
