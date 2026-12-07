@@ -7,6 +7,8 @@ import lombok.extern.slf4j.Slf4j;
 import util.Util2D.PointWithLabel;
 
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -24,6 +26,14 @@ import static java.util.stream.Collectors.joining;
 @Slf4j
 @ExtensionMethod({Extensions.class})
 public class InputUtils {
+    @SneakyThrows
+    public static void replaceInFile(String fileName, String toReplace, String overwrite) {
+        Path file = get(".\\resources", fileName);
+        String text = Files.readString(file);
+        String updated = text.replaceAll(toReplace, overwrite);
+        Files.writeString(file, updated);
+    }
+
     public static String[] readDoubleNewlineBlocks(String fileName) {
         return fileStream(fileName)
                 .collect(joining("\n"))
