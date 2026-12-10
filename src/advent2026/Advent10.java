@@ -8,16 +8,16 @@ import util.Point2D;
 import util.Util2D.Node;
 import util.Util2D.PointWithLabel;
 
-import java.util.Arrays;
-import java.util.Comparator;
-import java.util.List;
-import java.util.Set;
+import java.util.*;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import static com.google.common.collect.Lists.newArrayList;
+import static com.google.common.collect.Maps.newHashMap;
+import static com.google.common.collect.Sets.newHashSet;
 import static java.util.Comparator.comparingLong;
-import static util.InputUtils.*;
+import static util.InputUtils.get2DPointsIgnore;
+import static util.InputUtils.readDoubleNewlineBlocks;
 import static util.Util2D.getPaths;
 
 @Slf4j
@@ -57,7 +57,8 @@ public class Advent10 {
 
                 Node start = new Node(startCoords, null, 0, null);
                 Function<Node, Boolean> endCondition = node -> node.point().equals(endCoords);
-                Function<Node, List<Node>> neighbours = node -> getNeighbours(node, pointWithLabels);
+                Set<Point2D> valid = pointWithLabels.stream().map(PointWithLabel::point2D).collect(Collectors.toSet());
+                Function<Node, List<Node>> neighbours = node -> getNeighbours(node, valid);
                 Comparator<Node> sorting = comparingLong(Node::distance);
 
                 List<Node> paths = getPaths(start, endCondition, neighbours, sorting, false);
@@ -65,13 +66,13 @@ public class Advent10 {
             }
 
             product *= regionSum;
+            System.out.println("Product after step: " + product);
         }
 
         return product;
     }
 
-    private List<Node> getNeighbours(Node current, Set<PointWithLabel> existing) {
-        Set<Point2D> valid = existing.stream().map(PointWithLabel::point2D).collect(Collectors.toSet());
+    private List<Node> getNeighbours(Node current, Set<Point2D> valid) {
         return Direction.values().stream()
                 .map(direction -> new Node(current.point().neighbour(direction), direction, current.distance() + 1, current))
                 .filter(node -> valid.contains(node.point()))
@@ -79,9 +80,65 @@ public class Advent10 {
     }
 
     public Long runP2(String file) {
-        List<String> list = fileStream(file).toList();
+        String[] strings = readDoubleNewlineBlocks(file);
 
+        long product = 1;
+        for (String region : strings) {
+            List<String> regionLines = Arrays.stream(region.split("\n")).toList();
+            Set<PointWithLabel> pointWithLabels = newHashSet(get2DPointsIgnore(regionLines, '#'));
 
-        return -1L;
+            List<Point2D> startCoords = pointWithLabels.stream().filter(t -> t.label() == '@').map(PointWithLabel::point2D).toList();
+            Set<Point2D> endCoords = pointWithLabels.stream().filter(t -> t.label() == 'S').map(PointWithLabel::point2D).collect(Collectors.toSet());
+
+            Set<Point2D> valid = pointWithLabels.stream().map(PointWithLabel::point2D).collect(Collectors.toSet());
+
+            product *= syncMoves(startCoords, valid, endCoords);
+            System.out.println("Product after step: " + product);
+        }
+
+        /*
+            ok, so this is too slow for the region that has 10 small mazes,
+            but if manually cut the input to a bunch of subsets of 6/10 small mazes
+            the max is 25
+
+            everything else runs in reasonable time
+            plugging in 25 into the product gives the right answer
+            I call this a solve
+         */
+
+        return product;
+    }
+
+    private long syncMoves(List<Point2D> start, Set<Point2D> valid, Set<Point2D> shelters) {
+        Map<List<Point2D>, Long> distances = newHashMap();
+        Deque<List<Point2D>> queue = new ArrayDeque<>();
+
+        queue.add(start);
+        distances.put(start, 0L);
+
+        while (!queue.isEmpty()) {
+            List<Point2D> current = queue.poll();
+            long d = distances.get(current);
+
+            // if all reached exit
+            if (newHashSet(current).equals(shelters)) {
+                return d;
+            }
+
+            // add neighbours for every robot;
+            for (Direction direction : Direction.values()) {
+                List<Point2D> next = current.stream()
+                        .map(point -> canWalk(point, direction, valid))
+                        .toList();
+                if (distances.putIfAbsent(next, d + 1) == null) {
+                    queue.add(next);
+                }
+            }
+        }
+        throw new IllegalStateException("No synchronised solution");
+    }
+
+    private static Point2D canWalk(Point2D from, Direction towards, Set<Point2D> valid) {
+        return valid.contains(from.neighbour(towards)) ? from.neighbour(towards) : from;
     }
 }

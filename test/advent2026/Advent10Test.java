@@ -22,7 +22,7 @@ class Advent10Test {
     @Test
     void testPart2() {
         Long run = underTest.runP2("advent2026/advent10_ex1.in");
-        assertEquals(-1, run);
+        assertEquals(11424, run);
     }
 
     @Test
