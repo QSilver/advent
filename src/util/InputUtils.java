@@ -86,9 +86,7 @@ public class InputUtils {
         return points;
     }
 
-    public static List<PointWithLabel> get2DPointsIgnore(String file, char ignore) {
-        List<String> list = fileStream(file).toList();
-
+    public static List<PointWithLabel> get2DPointsIgnore(List<String> list, char ignore) {
         List<PointWithLabel> points = newArrayList();
         for (int row = 0; row < list.size(); row++) {
             String s = list.get(row);
@@ -99,6 +97,10 @@ public class InputUtils {
             }
         }
         return points;
+    }
+
+    public static List<PointWithLabel> get2DPointsIgnore(String file, char ignore) {
+        return get2DPointsIgnore(fileStream(file).toList(), ignore);
     }
 
     public static int[][] loadIntMatrix(String file) {
