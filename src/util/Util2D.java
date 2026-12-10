@@ -53,15 +53,16 @@ public class Util2D {
     public record Surface(long perimeter, long area, long insidePoints, long shoelaceArea, List<Point2D> points) {
     }
 
-    public static List<Node> getPaths(Node from, Function<Node, Boolean> endCondition, Function<Node, List<Node>> neighbourFunction, Comparator<Node> sorting, boolean exhaustive) {
-        List<Node> paths = newArrayList();
 
-        PriorityQueue<Node> toVisit = new PriorityQueue<>(sorting);
-        Map<Node, Long> seen = newHashMap();
+    public static <N extends HasDistance> List<N> getPaths(N from, Function<N, Boolean> endCondition, Function<N, List<N>> neighbourFunction, Comparator<N> sorting, boolean exhaustive) {
+        List<N> paths = newArrayList();
+
+        PriorityQueue<N> toVisit = new PriorityQueue<>(sorting);
+        Map<N, Long> seen = newHashMap();
 
         toVisit.add(from);
         while (!toVisit.isEmpty()) {
-            Node current = toVisit.remove();
+            N current = toVisit.remove();
 
             if (endCondition.apply(current)) {
                 paths.add(current);
@@ -70,11 +71,10 @@ public class Util2D {
                 }
             }
 
-            List<Node> apply = neighbourFunction.apply(current);
-            List<Node> neighbours = apply
+            List<N> neighbours = neighbourFunction.apply(current)
                     .stream().filter(node -> {
                         if (exhaustive) {
-                            return seen.getOrDefault(node, Long.MAX_VALUE) > current.distance;
+                            return seen.getOrDefault(node, Long.MAX_VALUE) > current.distance();
                         } else {
                             return !seen.containsKey(node);
                         }
@@ -82,14 +82,14 @@ public class Util2D {
                     .toList();
 
             toVisit.addAll(neighbours);
-            neighbours.forEach(node -> seen.put(node, node.distance));
+            neighbours.forEach(node -> seen.put(node, node.distance()));
         }
 
         return paths;
     }
 
     @With
-    public record Node(Point2D point, Direction direction, long distance, Node previous) {
+    public record Node(Point2D point, Direction direction, long distance, Node previous) implements HasDistance {
         @Override
         public boolean equals(Object o) {
             if (this == o) return true;
@@ -109,6 +109,10 @@ public class Util2D {
             result = 151 * result + direction.hashCode();
             return result;
         }
+    }
+
+    public interface HasDistance {
+        long distance();
     }
 
     @With
