@@ -1,19 +1,23 @@
 package advent2026;
 
+import lombok.NonNull;
 import lombok.experimental.ExtensionMethod;
 import lombok.extern.slf4j.Slf4j;
 import util.Direction;
 import util.Extensions;
 import util.Point2D;
+import util.Util2D.HasDistance;
 import util.Util2D.Node;
 import util.Util2D.PointWithLabel;
 
-import java.util.*;
+import java.util.Arrays;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import static com.google.common.collect.Lists.newArrayList;
-import static com.google.common.collect.Maps.newHashMap;
 import static com.google.common.collect.Sets.newHashSet;
 import static java.util.Comparator.comparingLong;
 import static util.InputUtils.get2DPointsIgnore;
@@ -85,19 +89,24 @@ public class Advent10 {
         long product = 1;
         for (String region : strings) {
             List<String> regionLines = Arrays.stream(region.split("\n")).toList();
+
             Set<PointWithLabel> pointWithLabels = newHashSet(get2DPointsIgnore(regionLines, '#'));
 
             List<Point2D> startCoords = pointWithLabels.stream().filter(t -> t.label() == '@').map(PointWithLabel::point2D).toList();
             Set<Point2D> endCoords = pointWithLabels.stream().filter(t -> t.label() == 'S').map(PointWithLabel::point2D).collect(Collectors.toSet());
 
+            Robots starting = new Robots(startCoords, 0);
+            Function<Robots, Boolean> endCondition = state -> newHashSet(state.positions()).equals(endCoords);
             Set<Point2D> valid = pointWithLabels.stream().map(PointWithLabel::point2D).collect(Collectors.toSet());
+            Function<Robots, List<Robots>> neighbours = state -> getNeighbours(state, valid);
+            Comparator<Robots> sorting = comparingLong(Robots::distance);
 
-            product *= syncMoves(startCoords, valid, endCoords);
+            product *= getPaths(starting, endCondition, neighbours, sorting, false).getFirst().distance();
             System.out.println("Product after step: " + product);
         }
 
         /*
-            ok, so this is too slow for the region that has 10 small mazes,
+            ok, so this is too slow for the region that has 12 small mazes,
             but if manually cut the input to a bunch of subsets of 8 / 12 small mazes
             the max is 25
 
@@ -109,36 +118,32 @@ public class Advent10 {
         return product;
     }
 
-    private long syncMoves(List<Point2D> start, Set<Point2D> valid, Set<Point2D> shelters) {
-        Map<List<Point2D>, Long> distances = newHashMap();
-        Deque<List<Point2D>> queue = new ArrayDeque<>();
+    private static @NonNull List<Robots> getNeighbours(Robots current, Set<Point2D> valid) {
+        return Direction.values().stream()
+                .map(direction -> new Robots(move(current, valid, direction), current.distance() + 1))
+                .toList();
+    }
 
-        queue.add(start);
-        distances.put(start, 0L);
-
-        while (!queue.isEmpty()) {
-            List<Point2D> current = queue.poll();
-            long d = distances.get(current);
-
-            // if all reached exit
-            if (newHashSet(current).equals(shelters)) {
-                return d;
-            }
-
-            // add neighbours for every robot;
-            for (Direction direction : Direction.values()) {
-                List<Point2D> next = current.stream()
-                        .map(point -> canWalk(point, direction, valid))
-                        .toList();
-                if (distances.putIfAbsent(next, d + 1) == null) {
-                    queue.add(next);
-                }
-            }
-        }
-        throw new IllegalStateException("No synchronised solution");
+    private static @NonNull List<Point2D> move(Robots current, Set<Point2D> valid, Direction direction) {
+        return current.positions().stream()
+                .map(point -> canWalk(point, direction, valid))
+                .toList();
     }
 
     private static Point2D canWalk(Point2D from, Direction towards, Set<Point2D> valid) {
         return valid.contains(from.neighbour(towards)) ? from.neighbour(towards) : from;
+    }
+
+    private record Robots(List<Point2D> positions, long distance) implements HasDistance {
+        // Same robot positions = same state, whatever the distance
+        @Override
+        public boolean equals(Object o) {
+            return o instanceof Robots other && positions.equals(other.positions);
+        }
+
+        @Override
+        public int hashCode() {
+            return positions.hashCode();
+        }
     }
 }
