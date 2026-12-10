@@ -98,7 +98,7 @@ public class Advent10 {
 
         /*
             ok, so this is too slow for the region that has 10 small mazes,
-            but if manually cut the input to a bunch of subsets of 6/10 small mazes
+            but if manually cut the input to a bunch of subsets of 8 / 12 small mazes
             the max is 25
 
             everything else runs in reasonable time
