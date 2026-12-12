@@ -72,8 +72,10 @@ public class InputUtils {
     }
 
     public static List<Point2D> get2DPoints(String file, char point) {
-        List<String> list = fileStream(file).toList();
+        return get2DPoints(fileStream(file).toList(), point);
+    }
 
+    public static List<Point2D> get2DPoints(List<String> list, char point) {
         List<Point2D> points = newArrayList();
         for (int row = 0; row < list.size(); row++) {
             String s = list.get(row);

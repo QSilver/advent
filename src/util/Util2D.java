@@ -10,6 +10,7 @@ import java.util.function.Function;
 
 import static com.google.common.collect.Lists.newArrayList;
 import static com.google.common.collect.Maps.newHashMap;
+import static java.lang.Long.MAX_VALUE;
 import static java.lang.Math.abs;
 
 public class Util2D {
@@ -74,7 +75,7 @@ public class Util2D {
             List<N> neighbours = neighbourFunction.apply(current)
                     .stream().filter(node -> {
                         if (exhaustive) {
-                            return seen.getOrDefault(node, Long.MAX_VALUE) > current.distance();
+                            return seen.getOrDefault(node, MAX_VALUE) > current.distance();
                         } else {
                             return !seen.containsKey(node);
                         }
@@ -106,7 +107,7 @@ public class Util2D {
         public int hashCode() {
             int result = (int) point.row();
             result = (int) (151 * result + point.col());
-            result = 151 * result + direction.hashCode();
+            result = 151 * result + (direction == null ? 0 : direction.ordinal());
             return result;
         }
     }

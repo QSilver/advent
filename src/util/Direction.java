@@ -1,7 +1,25 @@
 package util;
 
+import lombok.experimental.ExtensionMethod;
+
+import java.util.stream.Stream;
+
+@ExtensionMethod(Extensions.class)
 public enum Direction {
     UP, RIGHT, DOWN, LEFT;
+
+    public Direction opposite() {
+        return switch (this) {
+            case UP -> DOWN;
+            case RIGHT -> LEFT;
+            case DOWN -> UP;
+            case LEFT -> RIGHT;
+        };
+    }
+
+    public static Stream<Direction> stream() {
+        return Direction.values().stream();
+    }
 
     public Direction clockwise() {
         Direction[] values = Direction.values();

@@ -7,6 +7,7 @@ import java.util.List;
 import static com.google.common.collect.Lists.newArrayList;
 import static java.lang.Long.parseLong;
 import static java.lang.Math.abs;
+import static util.Direction.*;
 
 public record Point2D(long row, long col) {
     public static Point2D fromCoords(String coords) {
@@ -15,21 +16,12 @@ public record Point2D(long row, long col) {
     }
 
     public Point2D neighbour(Direction direction) {
-        switch (direction) {
-            case UP -> {
-                return UP();
-            }
-            case RIGHT -> {
-                return RIGHT();
-            }
-            case DOWN -> {
-                return DOWN();
-            }
-            case LEFT -> {
-                return LEFT();
-            }
-        }
-        throw new RuntimeException("Impossible Direction");
+        return switch (direction) {
+            case UP -> UP();
+            case RIGHT -> RIGHT();
+            case DOWN -> DOWN();
+            case LEFT -> LEFT();
+        };
     }
 
     public List<Point2D> neighbours4() {
@@ -48,6 +40,13 @@ public record Point2D(long row, long col) {
             }
         }
         return around;
+    }
+
+    public Direction outerEdge(int gridSize) {
+        if (row == 0) return UP;
+        if (row == gridSize) return DOWN;
+        if (col == 0) return LEFT;
+        return RIGHT; // col == gridSize
     }
 
     public Point2D UP() {
