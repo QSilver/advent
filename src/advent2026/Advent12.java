@@ -1,7 +1,5 @@
 package advent2026;
 
-import lombok.AllArgsConstructor;
-import lombok.Data;
 import lombok.NonNull;
 import lombok.experimental.ExtensionMethod;
 import lombok.extern.slf4j.Slf4j;
@@ -14,12 +12,13 @@ import util.Util2D.Node;
 
 import java.util.*;
 import java.util.function.Function;
-import java.util.stream.Collectors;
+import java.util.function.ToLongBiFunction;
 
 import static com.google.common.collect.Lists.newArrayList;
 import static com.google.common.collect.Maps.newHashMap;
 import static java.lang.Long.MAX_VALUE;
 import static java.util.Comparator.comparingLong;
+import static java.util.stream.Collectors.toMap;
 import static util.Direction.*;
 import static util.InputUtils.get2DPoints;
 import static util.InputUtils.readDoubleNewlineBlocks;
@@ -28,19 +27,35 @@ import static util.Util2D.getPaths;
 @Slf4j
 @ExtensionMethod(Extensions.class)
 public class Advent12 {
-    // https://adventofcode.com/2026/day/11
+    // https://adventofcode.com/2026/day/12
+    private static final Comparator<Node> SORTING = comparingLong(Node::distance);
+    private static final Comparator<RecursiveNode> SORTING_RN = comparingLong(RecursiveNode::distance);
 
     public Long runP1(String file) {
         List<String> input = readDoubleNewlineBlocks(file).stream()
                 .filter(string -> !string.isBlank())
                 .toList();
+        Map<String, Room> rooms = parseRooms(input);
 
+        Map<String, RoomPaths> levelPaths = rooms.values().stream().collect(toMap(Room::name, Room::tilePaths));
+        for (int level = 1; level <= 8; level++) {
+            Map<String, RoomPaths> previous = levelPaths;
+            levelPaths = rooms.values().stream()
+                    .collect(toMap(Room::name, room -> room.paths(previous)));
+        }
+
+        return rooms.get("T")
+                .paths(levelPaths)
+                .left_right();
+    }
+
+    private static @NonNull Map<String, Room> parseRooms(List<String> input) {
         Map<String, Room> rooms = newHashMap();
         String roomLabel = null;
         for (String currentLine : input) {
             if (currentLine.contains("Room")) {
                 roomLabel = currentLine.split("\"")[1];
-                rooms.put(roomLabel, new Room(roomLabel, newArrayList(), newArrayList(), null));
+                rooms.put(roomLabel, new Room(roomLabel, newArrayList(), newArrayList()));
                 continue;
             }
 
@@ -52,119 +67,48 @@ public class Advent12 {
                 currentRoom.recursive.addAll(roomLines);
             }
         }
-
-        Map<String, RoomPaths> levelPaths = newHashMap();
-        // process layer 0
-        for (Room room : rooms.values()) {
-            room.processPaths();
-            levelPaths.put(room.getName(), room.getRoomPaths());
-        }
-
-        for (int level = 1; level <= 8; level++) {
-            Map<String, RoomPaths> next = newHashMap();
-            for (Room room : rooms.values()) {
-                next.put(room.getName(), room.getDistanceRecursive(levelPaths));
-            }
-            levelPaths = next;
-        }
-
-        return rooms.get("T")
-                .getDistanceRecursive(levelPaths)
-                .left_right();
+        return rooms;
     }
 
-    @Data
-    @AllArgsConstructor
-    static final class Room {
-        private String name;
-        private List<String> recursive;
-        private List<String> tiles;
-        private RoomPaths roomPaths;
-
-        public void processPaths() {
-            Point2D left = new Point2D(tiles.size() / 2, 0);
-            Point2D top = new Point2D(0, tiles.getFirst().length() / 2);
-            Point2D right = new Point2D(tiles.size() / 2, tiles.getFirst().length() - 1);
-            Point2D bot = new Point2D(tiles.size() - 1, tiles.getFirst().length() / 2);
-
-            Node leftStart = new Node(left, RIGHT, 0, null);
-            Node topStart = new Node(top, DOWN, 0, null);
-            Node rightStart = new Node(right, LEFT, 0, null);
-
-            Function<Node, Boolean> topEnd = node -> node.point().equals(top);
-            Function<Node, Boolean> rightEnd = node -> node.point().equals(right);
-            Function<Node, Boolean> botEnd = node -> node.point().equals(bot);
-
-            Set<Point2D> valid = get2DPoints(tiles, '.').stream().collect(Collectors.toSet());
-            Function<Node, List<Node>> neighbourFunction = node -> getNeighbours(node, valid);
-            Comparator<Node> sorting = comparingLong(Node::distance);
-
-            long left_top = getDistance(leftStart, topEnd, neighbourFunction, sorting);
-            long left_right = getDistance(leftStart, rightEnd, neighbourFunction, sorting);
-            long left_bot = getDistance(leftStart, botEnd, neighbourFunction, sorting);
-
-            long top_right = getDistance(topStart, rightEnd, neighbourFunction, sorting);
-            long top_bot = getDistance(topStart, botEnd, neighbourFunction, sorting);
-
-            long right_bot = getDistance(rightStart, botEnd, neighbourFunction, sorting);
-
-            roomPaths = new RoomPaths(left_top, left_right, left_bot, top_right, top_bot, right_bot);
+    record Room(String name, List<String> recursive, List<String> tiles) {
+        RoomPaths tilePaths() {
+            Set<Point2D> valid = new HashSet<>(get2DPoints(tiles, '.'));
+            return RoomPaths.compute((from, to) -> cellDistance(door(from), door(to), valid));
         }
 
-        private static long getDistance(Node start, Function<Node, Boolean> end, Function<Node, List<Node>> neighbourFunction, Comparator<Node> sorting) {
-            List<Node> paths = getPaths(start, end, neighbourFunction, sorting, false);
+        RoomPaths paths(Map<String, RoomPaths> children) {
+            Map<Point2D, RoomPaths> grid = nestedRooms(children);
+            return RoomPaths.compute((from, to) -> crossRoom(from, to, grid));
+        }
+
+        private long cellDistance(Point2D startCoords, Point2D endCoords, Set<Point2D> valid) {
+            if (!valid.contains(startCoords)) {
+                return MAX_VALUE;
+            }
+
+            Node start = new Node(startCoords, null, 0, null);
+            Function<Node, Boolean> end = node -> node.point().equals(endCoords);
+            Function<Node, List<Node>> neighbourFunction = node -> getNeighbours(node, valid);
+            List<Node> paths = getPaths(start, end, neighbourFunction, SORTING, false);
             if (paths.isEmpty()) {
                 return MAX_VALUE;
             }
             return paths.getFirst().distance();
         }
 
-        RoomPaths getDistanceRecursive(Map<String, RoomPaths> initialRoomMap) {
-            Point2D left = new Point2D(recursive.size() / 2, 0);
-            Point2D top = new Point2D(0, recursive.getFirst().length() / 2);
-            Point2D right = new Point2D(recursive.size() / 2, recursive.getFirst().length() - 1);
-            Point2D bot = new Point2D(recursive.size() - 1, recursive.getFirst().length() / 2);
+        private long crossRoom(Direction from, Direction to, Map<Point2D, RoomPaths> nestedRooms) {
+            Point2D startCoord = door(from);
+            Point2D endCoord = door(to);
+            Node startNode = new Node(startCoord, from.opposite(), 0, null);
+            RecursiveNode start = new RecursiveNode(startNode, nestedRooms.get(startCoord));
 
-            Node leftStart = new Node(left, RIGHT, 0, null);
-            Node topStart = new Node(top, DOWN, 0, null);
-            Node rightStart = new Node(right, LEFT, 0, null);
-
-            Function<RecursiveNode, Boolean> topEnd = rn -> rn.node.point().equals(top);
-            Function<RecursiveNode, Boolean> rightEnd = rn -> rn.node.point().equals(right);
-            Function<RecursiveNode, Boolean> botEnd = rn -> rn.node.point().equals(bot);
-
-            Map<Point2D, RoomPaths> nestedRooms = getNestedRooms(initialRoomMap);
+            Function<RecursiveNode, Boolean> end = rn -> rn.coords().equals(endCoord);
             Function<RecursiveNode, List<RecursiveNode>> neighbourFunction = node -> getNeighboursRecursive(node, nestedRooms);
-            Comparator<RecursiveNode> sorting = comparingLong(RecursiveNode::distance);
 
-            RecursiveNode fromLeft = new RecursiveNode(leftStart, nestedRooms.get(left));
-            RecursiveNode fromTop = new RecursiveNode(topStart, nestedRooms.get(top));
-            RecursiveNode fromRight = new RecursiveNode(rightStart, nestedRooms.get(right));
-            return new RoomPaths(
-                    crossRoom(fromLeft, topEnd, neighbourFunction, sorting),
-                    crossRoom(fromLeft, rightEnd, neighbourFunction, sorting),
-                    crossRoom(fromLeft, botEnd, neighbourFunction, sorting),
-                    crossRoom(fromTop, rightEnd, neighbourFunction, sorting),
-                    crossRoom(fromTop, botEnd, neighbourFunction, sorting),
-                    crossRoom(fromRight, botEnd, neighbourFunction, sorting)
-            );
-        }
-
-        private long crossRoom(RecursiveNode start,
-                               Function<RecursiveNode, Boolean> end,
-                               Function<RecursiveNode, List<RecursiveNode>> neighbourFunction,
-                               Comparator<RecursiveNode> sorting) {
             long best = MAX_VALUE;
-
-            List<RecursiveNode> paths = getPaths(start, end, neighbourFunction, sorting, true);
+            List<RecursiveNode> paths = getPaths(start, end, neighbourFunction, SORTING_RN, true);
             for (RecursiveNode node : paths) {
-                Direction entry = node.node.direction().opposite();
-                Direction exitSide = node.node.point().outerEdge(recursive.size() - 1);
-                if (entry == exitSide) {
-                    continue;
-                }
-
-                long collapsedDistance = node.roomPaths.getCollapsedDistance(entry, exitSide);
+                long collapsedDistance = node.roomPaths.getCollapsedDistance(node.entry(), to);
                 if (collapsedDistance != MAX_VALUE) {
                     best = Math.min(best, node.node.distance() + collapsedDistance);
                 }
@@ -172,26 +116,36 @@ public class Advent12 {
             return best;
         }
 
-        Map<Point2D, RoomPaths> getNestedRooms(Map<String, RoomPaths> currentLevel) {
+        private Map<Point2D, RoomPaths> nestedRooms(Map<String, RoomPaths> children) {
             Map<Point2D, RoomPaths> result = newHashMap();
             for (int row = 0; row < recursive.size(); row++) {
                 String line = recursive.get(row);
                 for (int col = 0; col < line.length(); col++) {
-                    String roomLabel = String.valueOf(line.charAt(col));
-                    RoomPaths roomPaths = currentLevel.get(roomLabel);
-                    result.put(new Point2D(row, col), roomPaths);
+                    result.put(new Point2D(row, col), children.get(String.valueOf(line.charAt(col))));
                 }
             }
             return result;
         }
 
-        @Override
-        public String toString() {
-            return "Room{" + name + ',' + roomPaths + '}';
+        private Point2D door(Direction side) {
+            return switch (side) {
+                case UP -> new Point2D(0, tiles.size() / 2);
+                case DOWN -> new Point2D(tiles.size() - 1, tiles.size() / 2);
+                case LEFT -> new Point2D(tiles.size() / 2, 0);
+                case RIGHT -> new Point2D(tiles.size() / 2, tiles.size() - 1);
+            };
         }
     }
 
     record RecursiveNode(Node node, RoomPaths roomPaths) implements HasDistance {
+        public Point2D coords() {
+            return node.point();
+        }
+
+        public Direction entry() {
+            return node.direction().opposite();
+        }
+
         @Override
         public long distance() {
             return node.distance();
@@ -214,22 +168,28 @@ public class Advent12 {
             boolean hasLeft = (from == LEFT || to == LEFT);
             boolean hasTop = (from == UP || to == UP);
             boolean hasRight = (from == RIGHT || to == RIGHT);
+            boolean hasBot = (from == DOWN || to == DOWN); // technically redundant
 
             if (hasLeft && hasTop) return left_top;
             if (hasLeft && hasRight) return left_right;
-            if (hasLeft) return left_bot;
+            if (hasLeft && hasBot) return left_bot;
             if (hasTop && hasRight) return top_right;
-            if (hasTop) return top_bot;
-            return right_bot;
+            if (hasTop && hasBot) return top_bot;
+            return right_bot; // hasRight && hasBot
         }
 
         boolean canEnter(Direction from) {
-            return switch (from) {
-                case UP -> left_top < MAX_VALUE || top_bot < MAX_VALUE || top_right < MAX_VALUE;
-                case RIGHT -> right_bot < MAX_VALUE || left_right < MAX_VALUE || top_right < MAX_VALUE;
-                case DOWN -> left_bot < MAX_VALUE || top_bot < MAX_VALUE || right_bot < MAX_VALUE;
-                case LEFT -> left_top < MAX_VALUE || left_right < MAX_VALUE || left_bot < MAX_VALUE;
-            };
+            return Direction.stream().anyMatch(to -> getCollapsedDistance(from, to) != MAX_VALUE);
+        }
+
+        static RoomPaths compute(ToLongBiFunction<Direction, Direction> distanceFunction) {
+            return new RoomPaths(
+                    distanceFunction.applyAsLong(LEFT, UP),
+                    distanceFunction.applyAsLong(LEFT, RIGHT),
+                    distanceFunction.applyAsLong(LEFT, DOWN),
+                    distanceFunction.applyAsLong(UP, RIGHT),
+                    distanceFunction.applyAsLong(UP, DOWN),
+                    distanceFunction.applyAsLong(RIGHT, DOWN));
         }
     }
 
@@ -249,17 +209,16 @@ public class Advent12 {
     }
 
     private static @Nullable RecursiveNode getNeighbourInDirection(RecursiveNode current, Map<Point2D, RoomPaths> valid, Direction exit) {
-        Direction entry = current.node.direction().opposite();
-        if (exit == entry) {
+        if (exit == current.entry()) {
             return null;
         }
 
-        long distanceInside = current.roomPaths.getCollapsedDistance(entry, exit);
+        long distanceInside = current.roomPaths.getCollapsedDistance(current.entry(), exit);
         if (distanceInside == MAX_VALUE) {
             return null;
         }
 
-        Point2D neighbour = current.node.point().neighbour(exit);
+        Point2D neighbour = current.coords().neighbour(exit);
         RoomPaths neighbourPaths = valid.get(neighbour);
         if (neighbourPaths == null || !neighbourPaths.canEnter(exit.opposite())) {
             return null;

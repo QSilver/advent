@@ -7,7 +7,6 @@ import java.util.List;
 import static com.google.common.collect.Lists.newArrayList;
 import static java.lang.Long.parseLong;
 import static java.lang.Math.abs;
-import static util.Direction.*;
 
 public record Point2D(long row, long col) {
     public static Point2D fromCoords(String coords) {
@@ -40,13 +39,6 @@ public record Point2D(long row, long col) {
             }
         }
         return around;
-    }
-
-    public Direction outerEdge(int gridSize) {
-        if (row == 0) return UP;
-        if (row == gridSize) return DOWN;
-        if (col == 0) return LEFT;
-        return RIGHT; // col == gridSize
     }
 
     public Point2D UP() {
